@@ -6,3 +6,4 @@ server/.env
 uploads/
 eval_hard_data.csv
 eval_data.csv
+eval_results.json
