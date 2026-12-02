@@ -1,14 +1,48 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
+import "./App.css";
 
 const API = "http://localhost:5000/api";
+const SUGGESTIONS = [
+  "Give me a summary of this data",
+  "Which columns have missing values?",
+  "What are the key trends?",
+];
 
 export default function App() {
-  const [datasetId, setDatasetId] = useState(null);
-  const [info, setInfo] = useState(null);
-  const [question, setQuestion] = useState("");
-  const [response, setResponse] = useState(null);
+  const [datasets, setDatasets] = useState([]);
+  const [activeId, setActiveId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const fileRef = useRef();
+  const endRef = useRef();
+
+  const active = datasets.find((d) => d.datasetId === activeId);
+
+  useEffect(() => {
+    loadDatasets();
+  }, []);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  async function loadDatasets() {
+    try {
+      const res = await fetch(`${API}/datasets`);
+      setDatasets(await res.json());
+    } catch {
+      setError("Cannot reach the server. Is Express running?");
+    }
+  }
+
+  async function openDataset(id) {
+    setActiveId(id);
+    setError("");
+    const res = await fetch(`${API}/history/${id}`);
+    setMessages(await res.json());
+  }
 
   async function handleUpload(e) {
     const file = e.target.files[0];
@@ -18,75 +52,139 @@ export default function App() {
     form.append("file", file);
     try {
       const res = await fetch(`${API}/upload`, { method: "POST", body: form });
-      if (!res.ok) throw new Error((await res.json()).detail);
       const data = await res.json();
-      setDatasetId(data.dataset_id);
-      setInfo(data);
-      setResponse(null);
+      if (!res.ok) throw new Error(data.detail);
+      await loadDatasets();
+      await openDataset(data.dataset_id);
     } catch (err) {
       setError(err.message);
     }
+    e.target.value = "";
   }
 
-  async function handleAsk() {
-    if (!question.trim()) return;
-    setLoading(true);
+  async function ask(text) {
+    const q = (text ?? input).trim();
+    if (!q || !activeId || loading) return;
+    setInput("");
     setError("");
-    setResponse(null);
+    setLoading(true);
+    setMessages((m) => [...m, { question: q, pending: true }]);
     try {
       const res = await fetch(`${API}/ask`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ dataset_id: datasetId, question }),
+        body: JSON.stringify({ dataset_id: activeId, question: q }),
       });
-      if (!res.ok) throw new Error((await res.json()).detail);
-      setResponse(await res.json());
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail);
+      setMessages((m) => [
+        ...m.slice(0, -1),
+        { question: q, answer: data.answer, code: data.code, attempts: data.attempts },
+      ]);
     } catch (err) {
+      setMessages((m) => m.slice(0, -1));
       setError(err.message);
     }
     setLoading(false);
   }
 
   return (
-    <div style={{ maxWidth: 700, margin: "40px auto", fontFamily: "sans-serif" }}>
-      <h1>Data Analyst Agent</h1>
+    <div className="app">
+      <aside className="sidebar">
+        <div className="brand">📊 DataChat</div>
+        <button className="new-btn" onClick={() => fileRef.current.click()}>
+          + Upload CSV
+        </button>
+        <input ref={fileRef} type="file" accept=".csv" hidden onChange={handleUpload} />
+        <div className="side-label">Your datasets</div>
+        <ul>
+          {datasets.map((d) => (
+            <li
+              key={d._id}
+              className={d.datasetId === activeId ? "active" : ""}
+              onClick={() => openDataset(d.datasetId)}
+            >
+              {d.filename}
+              <small>{d.rows} rows</small>
+            </li>
+          ))}
+        </ul>
+      </aside>
 
-      <input type="file" accept=".csv" onChange={handleUpload} />
-      {info && (
-        <p>
-          Loaded {info.rows} rows. Columns: {info.columns.join(", ")}
-        </p>
-      )}
+      <main className="main">
+        {!active ? (
+          <div className="welcome">
+            <h1>Ask your data anything</h1>
+            <p>Upload a CSV and chat with it in plain English.</p>
+            <button className="new-btn big" onClick={() => fileRef.current.click()}>
+              Upload a CSV to start
+            </button>
+            {error && <div className="error">{error}</div>}
+          </div>
+        ) : (
+          <>
+            <div className="header">
+              <h2>{active.filename}</h2>
+              <p>
+                {active.rows} rows · {active.columns.join(", ")}
+              </p>
+            </div>
 
-      {datasetId && (
-        <div style={{ marginTop: 20 }}>
-          <input
-            style={{ width: "70%", padding: 8 }}
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleAsk()}
-            placeholder="Ask a question about your data..."
-          />
-          <button onClick={handleAsk} disabled={loading} style={{ padding: 8, marginLeft: 8 }}>
-            {loading ? "Thinking..." : "Ask"}
-          </button>
-        </div>
-      )}
+            <div className="chat">
+              {messages.length === 0 && (
+                <div className="chips">
+                  {SUGGESTIONS.map((s) => (
+                    <button key={s} onClick={() => ask(s)}>
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              )}
 
-      {error && <p style={{ color: "red" }}>Error: {error}</p>}
+              {messages.map((m, i) => (
+                <div className="row" key={i}>
+                  <div className="bubble user">{m.question}</div>
+                  <div className="bubble bot">
+                    {m.pending ? (
+                      <span className="dots">
+                        <i></i><i></i><i></i>
+                      </span>
+                    ) : (
+                      <>
+                        {m.answer}
+                        {m.attempts > 1 && (
+                          <div className="badge">Self-corrected after {m.attempts} attempts</div>
+                        )}
+                        <details>
+                          <summary>View generated code</summary>
+                          <pre>{m.code}</pre>
+                        </details>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+              <div ref={endRef} />
+            </div>
 
-      {response && (
-        <div style={{ marginTop: 20 }}>
-          <h3>Answer</h3>
-          <p>{response.answer}</p>
-          <details>
-            <summary>Show generated code (attempts: {response.attempts})</summary>
-            <pre style={{ background: "#f4f4f4", padding: 10, overflowX: "auto" }}>
-              {response.code}
-            </pre>
-          </details>
-        </div>
-      )}
+            {error && <div className="error">{error}</div>}
+
+            <div className="composer">
+              <div className="composer-box">
+                <input
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && ask()}
+                  placeholder="Ask a question about your data..."
+                />
+                <button onClick={() => ask()} disabled={loading || !input.trim()}>
+                  Send
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </main>
     </div>
   );
 }

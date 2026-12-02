@@ -84,4 +84,8 @@ app.get("/api/history/:datasetId", async (req, res) => {
   res.json(messages);
 });
 
+app.get("/api/datasets", async (req, res) => {
+  res.json(await Dataset.find().sort({ createdAt: -1 }));
+});
+
 app.listen(process.env.PORT, () => console.log(`Express running on port ${process.env.PORT}`));
