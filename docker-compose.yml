@@ -1,0 +1,36 @@
+services:
+  mongo:
+    image: mongo:7
+    volumes:
+      - mongo_data:/data/db
+
+  agent:
+    build:
+      context: .
+      dockerfile: Dockerfile.agent
+    env_file: .env
+    volumes:
+      - uploads_data:/app/uploads
+
+  server:
+    build: ./server
+    environment:
+      MONGO_URI: mongodb://mongo:27017/dataagent
+      AGENT_URL: http://agent:8000
+      PORT: 5000
+    ports:
+      - "5000:5000"
+    depends_on:
+      - mongo
+      - agent
+
+  client:
+    build: ./client
+    ports:
+      - "5173:80"
+    depends_on:
+      - server
+
+volumes:
+  mongo_data:
+  uploads_data:
