@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-const API = "http://127.0.0.1:8000";
+const API = "http://localhost:5000/api";
 
 export default function App() {
   const [datasetId, setDatasetId] = useState(null);
