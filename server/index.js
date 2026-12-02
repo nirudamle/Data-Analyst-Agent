@@ -22,6 +22,7 @@ const Dataset = mongoose.model("Dataset", new mongoose.Schema({
   filename: String,
   rows: Number,
   columns: [String],
+  hasDictionary: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now },
 }));
 
@@ -86,6 +87,19 @@ app.get("/api/history/:datasetId", async (req, res) => {
 
 app.get("/api/datasets", async (req, res) => {
   res.json(await Dataset.find().sort({ createdAt: -1 }));
+});
+
+app.post("/api/dictionary/:id", upload.single("file"), async (req, res) => {
+  try {
+    const form = new FormData();
+    form.append("file", new Blob([req.file.buffer]), req.file.originalname);
+    const r = await fetch(`${AGENT}/dictionary/${req.params.id}`, { method: "POST", body: form });
+    const data = await r.json();
+    if (r.ok) await Dataset.updateOne({ datasetId: req.params.id }, { hasDictionary: true });
+    res.status(r.status).json(data);
+  } catch (e) {
+    res.status(500).json({ detail: "Agent service is not reachable" });
+  }
 });
 
 app.listen(process.env.PORT, () => console.log(`Express running on port ${process.env.PORT}`));

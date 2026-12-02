@@ -1,0 +1,8 @@
+ord_dt: order date in YYYY-MM-DD format.
+cat_cd: product category code. A1 = Electronics, B2 = Furniture, C3 = Clothing.
+rgn_cd: region code. 1 = North, 2 = South, 3 = East, 4 = West.
+qty: number of units in the order.
+gross_amt: order amount in rupees before discount.
+disc_pct: discount percentage applied to gross_amt (10 means 10% off).
+ret_flag: 1 if the order was returned, 0 if it was kept.
+Net revenue: gross_amt * (1 - disc_pct/100), counting only orders where ret_flag = 0. Returned orders are excluded.

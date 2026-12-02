@@ -21,6 +21,20 @@ datasets = {}  # dataset_id -> DataFrame (kept in memory for now)
 import os
 os.makedirs("uploads", exist_ok=True)
 
+from rag import build_index
+
+indexes = {}  # dataset_id -> Chroma collection (in memory)
+
+def get_index(dataset_id):
+    """Return the dictionary index, rebuilding it from disk after a restart."""
+    if dataset_id in indexes:
+        return indexes[dataset_id]
+    path = f"uploads/{dataset_id}.dict.txt"
+    if os.path.exists(path):
+        indexes[dataset_id] = build_index(open(path, encoding="utf-8").read())
+        return indexes[dataset_id]
+    return None
+
 def load_dataset(dataset_id):
     if dataset_id in datasets:
         return datasets[dataset_id]
@@ -60,4 +74,17 @@ def ask(req: AskRequest):
     df = load_dataset(req.dataset_id)
     if df is None:
         raise HTTPException(status_code=404, detail="Dataset not found. Upload first.")
-    return answer_question(df, req.question)
+    return answer_question(df, req.question, get_index(req.dataset_id))
+
+@app.post("/dictionary/{dataset_id}")
+async def upload_dictionary(dataset_id: str, file: UploadFile = File(...)):
+    if load_dataset(dataset_id) is None:
+        raise HTTPException(status_code=404, detail="Dataset not found. Upload it first.")
+    text = (await file.read()).decode("utf-8", errors="ignore")
+    chunks = [c for c in text.split("\n") if c.strip()]
+    if not chunks:
+        raise HTTPException(status_code=400, detail="The dictionary file is empty")
+    with open(f"uploads/{dataset_id}.dict.txt", "w", encoding="utf-8") as f:
+        f.write(text)
+    indexes[dataset_id] = build_index(text)
+    return {"chunks": len(chunks)}

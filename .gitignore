@@ -3,3 +3,6 @@ venv/
 node_modules/
 __pycache__/
 server/.env
+uploads/
+eval_hard_data.csv
+eval_data.csv

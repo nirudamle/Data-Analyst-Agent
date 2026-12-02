@@ -4,11 +4,23 @@ from typing import TypedDict, Optional, Any
 from dotenv import load_dotenv
 from google import genai
 from langgraph.graph import StateGraph, END
+from sandbox import run_in_sandbox
 
 load_dotenv()
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 MODEL = "gemini-3.5-flash-lite"
 MAX_TRIES = 3
+
+import time
+
+def call_llm(prompt, tries=5):
+    for i in range(tries):
+        try:
+            return client.models.generate_content(model=MODEL, contents=prompt).text
+        except Exception:
+            if i == tries - 1:
+                raise
+            time.sleep(4 * (i + 1))  # wait 4s, 8s, 12s...
 
 
 class AgentState(TypedDict):
@@ -19,6 +31,7 @@ class AgentState(TypedDict):
     error: Optional[str]
     attempts: int
     answer: Optional[str]
+    context: str
 
 
 def make_schema(df):
@@ -42,6 +55,12 @@ If the data does not contain the information needed, set result to a short strin
 If the question is ambiguous, pick the most reasonable interpretation and include it in the result, for example: "66.67% (increase from 2024-01 to 2024-03)".
 Return ONLY the code, no explanation, no markdown fences."""
 
+    if state.get("context"):
+        prompt += f"""
+
+Business definitions relevant to this question (use them exactly):
+{state['context']}"""
+
     if state.get("error"):
         prompt += f"""
 
@@ -53,18 +72,13 @@ It failed with this error:
 
 Fix the code. Return ONLY the corrected code."""
 
-    response = client.models.generate_content(model=MODEL, contents=prompt)
-    code = response.text.replace("```python", "").replace("```", "").strip()
+    code = call_llm(prompt).replace("```python", "").replace("```", "").strip()
     return {"code": code, "attempts": state["attempts"] + 1}
 
 
 def run_code(state: AgentState):
-    scope = {"df": state["df"].copy(), "pd": pd}
-    try:
-        exec(state["code"], scope)
-        return {"result": str(scope["result"]), "error": None}
-    except Exception as e:
-        return {"result": None, "error": f"{type(e).__name__}: {e}"}
+    result, error = run_in_sandbox(state["code"], state["df"])
+    return {"result": result, "error": error}
 
 
 def should_retry(state: AgentState):
@@ -80,8 +94,7 @@ def explain(state: AgentState):
 Raw result: {state['result']}
 
 Write a clear 1-2 sentence answer for a non-technical user. Use only the raw result, do not invent numbers, and mention any time period or assumption included in it."""
-    response = client.models.generate_content(model=MODEL, contents=prompt)
-    return {"answer": response.text.strip()}
+    return {"answer": call_llm(prompt).strip()}
 
 
 graph = StateGraph(AgentState)
@@ -97,10 +110,12 @@ graph.add_edge("explain", END)
 app_graph = graph.compile()
 
 
-def answer_question(df, question):
-    """The one function the API will call."""
+from rag import retrieve
+
+def answer_question(df, question, index=None):
+    context = "\n".join(retrieve(index, question)) if index is not None else ""
     final = app_graph.invoke({
-        "question": question, "df": df, "code": "",
+        "question": question, "df": df, "code": "", "context": context,
         "result": None, "error": None, "attempts": 0, "answer": None,
     })
     return {

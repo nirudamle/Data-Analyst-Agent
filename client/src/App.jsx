@@ -8,6 +8,7 @@ const SUGGESTIONS = [
   "What are the key trends?",
 ];
 
+
 export default function App() {
   const [datasets, setDatasets] = useState([]);
   const [activeId, setActiveId] = useState(null);
@@ -17,6 +18,7 @@ export default function App() {
   const [error, setError] = useState("");
   const fileRef = useRef();
   const endRef = useRef();
+  const dictRef = useRef();
 
   const active = datasets.find((d) => d.datasetId === activeId);
 
@@ -61,6 +63,22 @@ export default function App() {
     }
     e.target.value = "";
   }
+  async function handleDictionary(e) {
+  const file = e.target.files[0];
+  if (!file || !activeId) return;
+  setError("");
+  const form = new FormData();
+  form.append("file", file);
+  try {
+    const res = await fetch(`${API}/dictionary/${activeId}`, { method: "POST", body: form });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail);
+    await loadDatasets();
+  } catch (err) {
+    setError(err.message);
+  }
+  e.target.value = "";
+}
 
   async function ask(text) {
     const q = (text ?? input).trim();
@@ -128,6 +146,10 @@ export default function App() {
               <p>
                 {active.rows} rows · {active.columns.join(", ")}
               </p>
+              <button className="dict-btn" onClick={() => dictRef.current.click()}>
+                {active.hasDictionary ? "✓ Data dictionary added (replace)" : "+ Add data dictionary"}
+              </button>
+              <input ref={dictRef} type="file" accept=".txt,.md" hidden onChange={handleDictionary} />
             </div>
 
             <div className="chat">

@@ -1,0 +1,74 @@
+[
+  {
+    "question": "What is the total revenue?",
+    "expected": "87254000.0",
+    "got": "87254000",
+    "correct": true,
+    "attempts": 1,
+    "seconds": 2.8
+  },
+  {
+    "question": "Which product made the most total revenue?",
+    "expected": "Laptop",
+    "got": "Laptop",
+    "correct": true,
+    "attempts": 1,
+    "seconds": 2.5
+  },
+  {
+    "question": "Which region sold the most units?",
+    "expected": "North",
+    "got": "North",
+    "correct": true,
+    "attempts": 1,
+    "seconds": 2.7
+  },
+  {
+    "question": "What is the average units per sale?",
+    "expected": "10.04",
+    "got": "10.036666666666667",
+    "correct": true,
+    "attempts": 1,
+    "seconds": 2.6
+  },
+  {
+    "question": "How many sales had more than 10 units?",
+    "expected": "140",
+    "got": "140",
+    "correct": true,
+    "attempts": 1,
+    "seconds": 2.7
+  },
+  {
+    "question": "What is the total units sold in the North region?",
+    "expected": "849",
+    "got": "849",
+    "correct": true,
+    "attempts": 1,
+    "seconds": 2.6
+  },
+  {
+    "question": "What is the average revenue per sale in the West region?",
+    "expected": "316687.5",
+    "got": "316687.5",
+    "correct": true,
+    "attempts": 1,
+    "seconds": 2.5
+  },
+  {
+    "question": "How many distinct products are there?",
+    "expected": "4",
+    "got": "4",
+    "correct": true,
+    "attempts": 1,
+    "seconds": 2.4
+  },
+  {
+    "question": "What is the average customer age?",
+    "expected": "CANNOT ANSWER",
+    "got": "CANNOT ANSWER: The DataFrame does not contain a customer age column.",
+    "correct": true,
+    "attempts": 2,
+    "seconds": 17.0
+  }
+]
