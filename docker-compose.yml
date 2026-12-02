@@ -18,6 +18,7 @@ services:
       MONGO_URI: mongodb://mongo:27017/dataagent
       AGENT_URL: http://agent:8000
       PORT: 5000
+      JWT_SECRET: "a4fef70212aa983b8d2f0b149f71c0f16bc6b169550d4661926c47e1755567a5"
     ports:
       - "5000:5000"
     depends_on:

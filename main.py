@@ -3,7 +3,9 @@ import uuid
 import pandas as pd
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from pydantic import BaseModel
-from agent import answer_question
+import json
+from fastapi.responses import StreamingResponse
+from agent import answer_question, stream_question
 
 app = FastAPI(title="Data Analyst Agent")
 
@@ -88,3 +90,32 @@ async def upload_dictionary(dataset_id: str, file: UploadFile = File(...)):
         f.write(text)
     indexes[dataset_id] = build_index(text)
     return {"chunks": len(chunks)}
+
+@app.post("/ask/stream")
+def ask_stream(req: AskRequest):
+    df = load_dataset(req.dataset_id)
+    if df is None:
+        raise HTTPException(status_code=404, detail="Dataset not found. Upload first.")
+    index = get_index(req.dataset_id)
+
+    def events():
+        try:
+            for evt in stream_question(df, req.question, index):
+                yield f"data: {json.dumps(evt)}\n\n"
+        except Exception as e:
+            yield f"data: {json.dumps({'type': 'error', 'detail': str(e)[:200]})}\n\n"
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+@app.get("/preview/{dataset_id}")
+def preview(dataset_id: str):
+    df = load_dataset(dataset_id)
+    if df is None:
+        raise HTTPException(status_code=404, detail="Dataset not found")
+    return {
+        "columns": list(df.columns),
+        "rows": df.head(5).fillna("").astype(str).to_dict(orient="records"),
+    }

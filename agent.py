@@ -125,3 +125,36 @@ def answer_question(df, question, index=None):
         "attempts": final["attempts"],
         "error": final["error"],
     }
+
+def stream_question(df, question, index=None):
+    """Yields events as the graph runs, instead of waiting for the end."""
+    yield {"type": "status", "text": "Retrieving data definitions..." if index is not None else "Reading the dataset..."}
+    context = "\n".join(retrieve(index, question)) if index is not None else ""
+    init = {
+        "question": question, "df": df, "code": "", "context": context,
+        "result": None, "error": None, "attempts": 0, "answer": None,
+    }
+    final = dict(init)
+    yield {"type": "status", "text": "Writing pandas code..."}
+
+    for update in app_graph.stream(init, stream_mode="updates"):
+        for node, upd in update.items():
+            final.update(upd)
+            if node == "generate_code":
+                yield {"type": "code", "code": upd["code"], "attempt": upd["attempts"]}
+                yield {"type": "status", "text": "Running in sandbox..."}
+            elif node == "run_code":
+                if upd["error"] and final["attempts"] < MAX_TRIES:
+                    yield {"type": "retry", "error": upd["error"]}
+                    yield {"type": "status", "text": "Fixing the code..."}
+                else:
+                    yield {"type": "status", "text": "Writing the answer..."}
+
+    yield {
+        "type": "final",
+        "answer": final["answer"],
+        "raw_result": final["result"],
+        "code": final["code"],
+        "attempts": final["attempts"],
+        "error": final["error"],
+    }
